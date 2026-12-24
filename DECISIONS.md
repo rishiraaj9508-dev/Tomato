@@ -1,18 +1,12 @@
-# Decisions
+# Architectural Decisions
 
-| Chose | Rejected | Change my mind if | Edit |
+| Chose | Rejected | Rationale | Where |
 |---|---|---|---|
-| FastAPI, one deployable | Microservices | Location writes swamp the API | app/main.py |
-| Plain SQL (psycopg) | ORM | Queries become repetitive | app/orders.py |
-| Own JWT auth, 1 hour, no refresh | Auth provider | This becomes a real product | app/auth.py |
-| Guarded UPDATE for status changes | Read, check, then write | Rules need data from many tables | RULES in app/orders.py |
-| Idempotency by unique key + request hash | Check before insert (races) | Keys must expire | create() |
-| Cancel: PLACED/ACCEPTED; READY is admin only | Cancel any time | Problem statement says otherwise | change_status() |
-| schema.sql run at startup | Migrations | A live table needs altering (editing the file will NOT alter it) | schema.sql |
-
-## Known gaps
-- Login is not rate limited.
-- Signup reveals whether an email exists.
-- `/orders/{id}/dev/{rider_id}` is a temporary stand-in. Remove before submitting.
-- No OTP, dispatch, rider capacity or payment webhook yet.
-- A retried create returns the order's current state, not the first response.
+| FastAPI modular monolith | Microservices | Single deployable keeps M1–M2 simple and transactional | `app/main.py` |
+| SQLAlchemy 2.x + Alembic | Raw SQL / `schema.sql` at startup | Versioned schema migrations, typed models, clean transaction control | `app/database/`, `alembic/` |
+| Argon2 (`argon2-cffi`) + dummy hash | Plaintext / bcrypt / fast hashes | Memory-hard hashing and constant-time login failure behavior | `app/core/security.py` |
+| Stateless PyJWT (`HS256`) | Server-side sessions | Clean `sub` + `role` claims verified on every request | `app/core/security.py` |
+| `idempotency_records` table + `UNIQUE (customer_id, idempotency_key)` | Check-then-insert | Atomic DB constraint prevents race conditions; stores `request_hash` for `409` detection | `app/models/order.py`, `app/services/order_service.py` |
+| `SELECT ... FOR UPDATE` + pure state machine | Optimistic read-check-write without lock | Prevents concurrent status updates from producing illegal transitions | `app/services/order_service.py`, `app/services/order_state_machine.py` |
+| Separate `payment_status` column | Mixing payment into order `status` | Keeps payment lifecycle decoupled while enforcing `PAID` before `ACCEPTED` | `app/models/order.py` |
+| Cancel: `PLACED`/`ACCEPTED` by customer/restaurant/admin; `READY` admin-only | Cancel at any stage | Prevents uncoordinated cancellation once food is ready or picked up | `app/services/order_state_machine.py` |

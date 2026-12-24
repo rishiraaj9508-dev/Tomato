@@ -1,11 +1,35 @@
-import os
-from pathlib import Path
-from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
+from collections.abc import Generator
+from functools import lru_cache
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import Session, sessionmaker
 
-pool = ConnectionPool(os.environ["DATABASE_URL"], kwargs={"row_factory": dict_row}, open=False)
+from app.core.config import get_settings
 
-def init_db():
-    pool.open()
-    with pool.connection() as conn:  # commits on success, rolls back on error
-        conn.execute((Path(__file__).parent.parent / "schema.sql").read_text())
+
+@lru_cache
+def get_engine() -> Engine:
+    settings = get_settings()
+    return create_engine(
+        settings.DATABASE_URL,
+        pool_pre_ping=True,
+    )
+
+
+@lru_cache
+def get_session_factory() -> sessionmaker[Session]:
+    return sessionmaker(
+        bind=get_engine(),
+        autocommit=False,
+        autoflush=False,
+        expire_on_commit=False,
+        class_=Session,
+    )
+
+
+def get_db() -> Generator[Session, None, None]:
+    session_factory = get_session_factory()
+    db = session_factory()
+    try:
+        yield db
+    finally:
+        db.close()

@@ -1,16 +1,19 @@
 [project]
 name = "food"
 version = "0.1.0"
-description = "Add your description here"
+description = "Tomato Live food delivery backend"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "alembic>=1.13.0",
     "argon2-cffi>=25.1.0",
     "email-validator>=2.4.0",
     "fastapi>=0.168.4",
     "httpx>=0.29.0",
     "psycopg[binary,pool]>=3.3.10",
+    "pydantic-settings>=2.0.0",
     "pyjwt>=2.15.1",
     "pytest>=9.2.0",
+    "sqlalchemy>=2.0.0",
     "uvicorn[standard]>=0.58.0",
 ]

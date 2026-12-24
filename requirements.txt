@@ -1,6 +1,9 @@
 fastapi
 uvicorn[standard]
+sqlalchemy>=2.0.0
+alembic>=1.13.0
 psycopg[binary,pool]
+pydantic-settings>=2.0.0
 argon2-cffi
 PyJWT
 email-validator
