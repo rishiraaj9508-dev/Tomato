@@ -3,9 +3,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.security import create_access_token, hash_password, verify_password
-from app.models.user import User
+from app.models.operations import RestaurantProfile, RiderProfile
+from app.models.user import User, UserRole
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,20 @@ def register_user(db: Session, email: str, password: str, role: str) -> User:
     )
     db.add(user)
     try:
+        db.flush()
+        settings = get_settings()
+        if role == UserRole.RIDER.value:
+            db.add(RiderProfile(user_id=user.id, capacity=settings.DEFAULT_RIDER_CAPACITY))
+        elif role == UserRole.RESTAURANT.value:
+            local = normalized_email.split("@", 1)[0]
+            db.add(
+                RestaurantProfile(
+                    user_id=user.id,
+                    name=local.replace(".", " ").title() or "Restaurant",
+                    lat=settings.CITY_LAT,
+                    lng=settings.CITY_LNG,
+                )
+            )
         db.commit()
     except IntegrityError as exc:
         db.rollback()

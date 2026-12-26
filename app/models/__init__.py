@@ -1,3 +1,12 @@
+from app.models.operations import (
+    DispatchOutbox,
+    OfferStatus,
+    OutboxStatus,
+    PaymentEvent,
+    RestaurantProfile,
+    RiderOffer,
+    RiderProfile,
+)
 from app.models.order import (
     IdempotencyRecord,
     Order,
@@ -8,11 +17,18 @@ from app.models.order import (
 from app.models.user import User, UserRole
 
 __all__ = [
+    "DispatchOutbox",
     "IdempotencyRecord",
+    "OfferStatus",
     "Order",
     "OrderEvent",
     "OrderStatus",
+    "OutboxStatus",
+    "PaymentEvent",
     "PaymentStatus",
+    "RestaurantProfile",
+    "RiderOffer",
+    "RiderProfile",
     "User",
     "UserRole",
 ]

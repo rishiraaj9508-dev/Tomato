@@ -1,8 +1,8 @@
-# Payment Flow (Planned — Future Milestone)
+# Payment Flow (M6)
 
-> **Status**: Webhook verification and payment processing are not yet implemented.
+## Webhook Endpoint
+`POST /api/payments/webhook`
 
-Current M2 behavior:
-- `orders.payment_status` is stored separately from `orders.status` (`PENDING`, `PAID`, `FAILED`, default `PENDING`).
-- `OrderStateMachine` enforces `payment_status == 'PAID'` before an order can transition to `ACCEPTED`.
-- Future milestones will add `POST /api/payments/webhook` with signature verification and idempotent payment state updates.
+- **Signature Verification**: Reads exact raw request body, parses `X-Signature: t=<unix>,v1=<hex>`, rejects timestamps outside `PAYMENT_WEBHOOK_TOLERANCE_SECONDS`, and verifies `HMAC-SHA256(PAYMENT_WEBHOOK_SECRET, "<timestamp>.<raw_body>")` with `hmac.compare_digest`.
+- **Idempotency & Persistence**: Inserts into `payment_events` with a `UNIQUE` constraint on `event_id`; duplicate deliveries return `200` idempotently.
+- **Order & Amount Validation**: Locks `Order` (`FOR UPDATE`), verifies existence (`404`) and `amount == order.total` (`409` on mismatch), and updates `order.payment_status = 'PAID'` without altering `order.status`.

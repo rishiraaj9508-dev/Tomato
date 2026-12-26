@@ -52,6 +52,14 @@ def clean_database(test_engine):
         table_names = [table.name for table in reversed(Base.metadata.sorted_tables)]
         if table_names:
             conn.execute(text(f"TRUNCATE TABLE {', '.join(table_names)} RESTART IDENTITY CASCADE"))
+    try:
+        from app.integrations.redis_client import get_redis, key
+        r = get_redis()
+        keys = r.keys(key("*"))
+        if keys:
+            r.delete(*keys)
+    except Exception:
+        pass
 
 
 @pytest.fixture()

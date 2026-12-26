@@ -1,53 +1,58 @@
-# Tomato Live Backend (M1 + M2)
+# Tomato Live Backend & Frontend (M1–M7)
 
-Food delivery backend built with **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.x**, **Alembic**, **Pydantic v2**, **PyJWT**, and **Argon2**.
+Full-stack food delivery backend and operations console built with **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.x**, **Alembic**, **Redis GEO & Pub/Sub**, **Server-Sent Events (SSE)**, **PyJWT**, **Argon2**, and **React + Vite**.
 
 ## Implemented Scope
 - **M1**: Authentication & role-based access control (`customer`, `restaurant`, `rider`, `admin`).
 - **M2**: Order creation with persistent PostgreSQL idempotency (`Idempotency-Key`) and concurrency-safe order state machine (`PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED`, plus `CANCELLED`).
+- **M3**: Rider location ingestion (`POST /api/riders/{id}/location`) using Redis GEO with 60s offline TTL and stale-rider cleanup.
+- **M4**: Asynchronous rider dispatch via PostgreSQL `dispatch_outbox`, worker (`app.workers.dispatch_worker`), 30s offer TTL, sequential fallback, and row-locked offer acceptance.
+- **M5**: Real-time order tracking over SSE (`GET /api/orders/{id}/track`) with Redis Pub/Sub, `Last-Event-ID` replay, heartbeats, and Haversine ETA.
+- **M6**: Signed payment webhook (`POST /api/payments/webhook`) with constant-time HMAC-SHA256 verification, replay protection, and amount validation.
+- **M7**: Grounded AI customer support (`POST /api/support/ask`) using backend tool calling, strict JWT ownership, and delay classification.
+- **Evaluation & Simulator**: `POST /api/eval/actors` (gated by `EVAL_MODE`) and `scripts/simulate_orders.py` (100 riders, 250 orders).
+- **Frontend**: React + Vite multi-role console in `frontend/`.
 
-## Setup (Windows PowerShell)
+## Setup & Run (Windows PowerShell)
 
 ```powershell
-# 1. Copy environment template and fill in your PostgreSQL & JWT values
+# 1. Copy environment template and fill in values
 Copy-Item .env.example .env
 
-# 2. Install dependencies into .venv
+# 2. Install Python dependencies & run migrations
 uv sync
-
-# 3. Run Alembic migrations
 .venv\Scripts\alembic.exe upgrade head
 
-# 4. Seed initial admin account
-$env:ADMIN_PASSWORD="YourStrongAdminPassword"
-.venv\Scripts\python.exe seed.py
-
-# 5. Start the API server
+# 3. Start API, Dispatch Worker, and Frontend
 .venv\Scripts\uvicorn.exe app.main:app --reload
+.venv\Scripts\python.exe -m app.workers.dispatch_worker
+cd frontend; npm install; npm run dev
 ```
 
-Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs`.
+Or run the entire stack with Docker Compose:
+```powershell
+docker compose up --build -d
+```
 
-## API Endpoints
+- API OpenAPI Docs: `http://127.0.0.1:8000/docs`
+- Frontend UI: `http://127.0.0.1:5173`
 
-### Health
-- `GET /health` — Service health check.
+## Key API Endpoints
+- `GET /health`
+- `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `GET /api/auth/admin/ping`
+- `GET /api/restaurants`
+- `POST /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/status`, `GET /api/orders/{id}/track`
+- `POST /api/riders/{id}/location`, `GET /api/riders/{id}/location`, `GET /api/riders/{id}/offers`, `POST /api/riders/{id}/offers/{offerId}/accept`
+- `POST /api/payments/webhook`
+- `POST /api/support/ask`
+- `POST /api/eval/actors` (when `EVAL_MODE=true`)
 
-### Authentication (M1)
-- `POST /api/auth/register` — Register a `customer`, `restaurant`, or `rider` account (`admin` self-registration is rejected with `422`).
-- `POST /api/auth/login` — Authenticate with email + password and receive a JWT `access_token`.
-- `GET /api/auth/me` — Return the authenticated user's profile (requires `Bearer` token; never exposes `password_hash`).
-- `GET /api/auth/admin/ping` — Admin-only protected endpoint (`403` for non-admin roles).
-
-### Orders (M2)
-- `POST /api/orders` — Create a new order (`customer` role required, `Idempotency-Key` header required). Returns `201` on creation, `200` on idempotent replay, `409` if the key is reused with a different payload.
-- `GET /api/orders/{id}` — Fetch order details (restricted to order owner customer/restaurant/assigned rider or `admin`; `403` otherwise).
-- `POST /api/orders/{id}/status` — Transition order status (`{"status": "..."}`) with role, ownership, payment (`PAID` required for `ACCEPTED`), and state-machine validation (`409` on illegal transitions).
-
-## Running Tests
+## Running Tests & Simulator
 
 ```powershell
+# Full pytest suite (PostgreSQL + Redis)
 .venv\Scripts\python.exe -m pytest -v
-```
 
-> Uses `TEST_DATABASE_URL` from `.env` (falling back to `DATABASE_URL` if unset). Tables are created and truncated between tests.
+# 100-rider / 250-order dispatch benchmark
+.venv\Scripts\python.exe -m scripts.simulate_orders --riders 100 --orders 250 --capacity 3
+```

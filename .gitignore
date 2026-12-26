@@ -3,6 +3,10 @@
 venv/
 app/venv/
 
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
 # Python cache
 __pycache__/
 *.py[cod]

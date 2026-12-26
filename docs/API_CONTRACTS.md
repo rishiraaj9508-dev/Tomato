@@ -1,4 +1,4 @@
-# API Contracts (M1 & M2)
+# API Contracts (M1–M7)
 
 All errors use:
 ```json
@@ -10,18 +10,11 @@ All errors use:
 }
 ```
 
-## Authentication
-- `POST /api/auth/register` (`201`): `{"email", "password", "role"}` (`role` in `customer|restaurant|rider`) -> `{"id", "email", "role", "created_at"}`.
-- `POST /api/auth/login` (`200`): `{"email", "password"}` -> `{"access_token", "token_type": "bearer"}`.
-- `GET /api/auth/me` (`200`, Bearer): -> `{"id", "email", "role", "created_at"}`.
-- `GET /api/auth/admin/ping` (`200`, Bearer + `admin`): -> `{"status": "ok", "user_id", "role"}`.
-
-## Orders
-- `POST /api/orders` (`201` / `200` on replay, Bearer + `customer`, `Idempotency-Key` header):
-  Request: `{"restaurant_id": 2, "items": [{"name": "Dosa", "qty": 2, "unit_price": "75.00"}]}`
-  Response: Order JSON including `id`, `status`, `total`, `payment_status`, timestamps.
-- `GET /api/orders/{id}` (`200`, Bearer):
-  Accessible by owning customer, owning restaurant, assigned rider, or `admin` (`403` otherwise, `404` if missing).
-- `POST /api/orders/{id}/status` (`200`, Bearer):
-  Request: `{"status": "ACCEPTED"}`
-  Validates role, ownership, payment (`PAID` for `ACCEPTED`), and state machine rules (`409` on illegal transition).
+- **Auth (M1)**: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `GET /api/auth/admin/ping`
+- **Orders (M2)**: `POST /api/orders` (`Idempotency-Key`), `GET /api/orders/{id}`, `POST /api/orders/{id}/status`
+- **Restaurants**: `GET /api/restaurants`
+- **Riders (M3 & M4)**: `POST /api/riders/{id}/location`, `GET /api/riders/{id}/location`, `GET /api/riders/{id}/offers`, `POST /api/riders/{id}/offers/{offerId}/accept`
+- **Tracking (M5)**: `GET /api/orders/{id}/track` (SSE `text/event-stream`, supports `Last-Event-ID`)
+- **Payments (M6)**: `POST /api/payments/webhook` (`X-Signature: t=...,v1=...`)
+- **AI Support (M7)**: `POST /api/support/ask` (`{"order_id", "question"}`)
+- **Evaluation**: `POST /api/eval/actors` (requires `EVAL_MODE=true`)

@@ -14,6 +14,8 @@ class OrderItemSchema(BaseModel):
 class OrderCreateRequest(BaseModel):
     restaurant_id: int = Field(gt=0)
     items: list[OrderItemSchema] = Field(min_length=1, max_length=30)
+    delivery_lat: float | None = Field(default=None, ge=-90, le=90)
+    delivery_lng: float | None = Field(default=None, ge=-180, le=180)
 
 
 class OrderStatusUpdateRequest(BaseModel):
@@ -29,6 +31,8 @@ class OrderResponse(BaseModel):
     rider_id: int | None
     items: list[dict]
     total: Decimal
+    delivery_lat: float | None = None
+    delivery_lng: float | None = None
     status: str
     payment_status: str
     created_at: datetime

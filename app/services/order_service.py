@@ -7,8 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.dependencies import AuthenticatedUser
 from app.core.exceptions import AppError
+from app.models.operations import RestaurantProfile
 from app.models.order import (
     IdempotencyRecord,
     Order,
@@ -17,6 +19,7 @@ from app.models.order import (
     PaymentStatus,
 )
 from app.models.user import User, UserRole
+from app.services import dispatch_service, tracking_service
 from app.schemas.order import OrderCreateRequest
 from app.services.order_state_machine import (
     STATUS_TIMESTAMP_FIELD,
@@ -69,12 +72,27 @@ def create_order(
 
     items_json = [item.model_dump(mode="json") for item in payload.items]
     total = _calculate_total(payload)
+    delivery_lat = payload.delivery_lat
+    delivery_lng = payload.delivery_lng
+    if (delivery_lat is None) != (delivery_lng is None):
+        raise AppError(422, "VALIDATION_ERROR", "delivery_lat and delivery_lng must both be set")
+    if delivery_lat is None or delivery_lng is None:
+        profile = db.get(RestaurantProfile, payload.restaurant_id)
+        if profile is not None:
+            delivery_lat = profile.lat + 0.01
+            delivery_lng = profile.lng + 0.01
+        else:
+            settings = get_settings()
+            delivery_lat = settings.CITY_LAT
+            delivery_lng = settings.CITY_LNG
 
     order = Order(
         customer_id=customer_id,
         restaurant_id=payload.restaurant_id,
         items=items_json,
         total=total,
+        delivery_lat=delivery_lat,
+        delivery_lng=delivery_lng,
         status=OrderStatus.PLACED.value,
         payment_status=PaymentStatus.PENDING.value,
     )
@@ -122,6 +140,17 @@ def create_order(
     db.refresh(order)
     logger.info("Created order_id=%s customer_id=%s total=%s", order.id, customer_id, order.total)
     return order, True
+
+
+def list_orders(db: Session, actor: AuthenticatedUser) -> list[Order]:
+    stmt = select(Order).order_by(Order.id.desc()).limit(100)
+    if actor.role == UserRole.CUSTOMER.value:
+        stmt = stmt.where(Order.customer_id == actor.id)
+    elif actor.role == UserRole.RESTAURANT.value:
+        stmt = stmt.where(Order.restaurant_id == actor.id)
+    elif actor.role == UserRole.RIDER.value:
+        stmt = stmt.where(Order.rider_id == actor.id)
+    return list(db.scalars(stmt).all())
 
 
 def get_order(db: Session, order_id: int, actor: AuthenticatedUser) -> Order:
@@ -174,8 +203,16 @@ def transition_order_status(
             actor_id=actor.id,
         )
     )
+    if target_status == OrderStatus.READY:
+        dispatch_service.ensure_outbox(db, order.id)
+    if target_status == OrderStatus.CANCELLED:
+        dispatch_service.cancel_dispatch(db, order.id)
     db.commit()
     db.refresh(order)
+    try:
+        tracking_service.publish_status(order, db)
+    except Exception:
+        logger.warning("status event publish failed order_id=%s", order.id)
     logger.info(
         "Order transition order_id=%s %s -> %s by actor_id=%s (%s)",
         order.id,
