@@ -1,17 +1,35 @@
-# Tomato Live Backend & Frontend (M1–M7)
+# Tomato Live — M1–M7
+
+**Live URLs**
+- Backend API: https://tomato-api-t80w.onrender.com
+- API Docs:    https://tomato-api-t80w.onrender.com/docs
+- Frontend:    https://tomato-live-liart.vercel.app
 
 Full-stack food delivery backend and operations console built with **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.x**, **Alembic**, **Redis GEO & Pub/Sub**, **Server-Sent Events (SSE)**, **PyJWT**, **Argon2**, and **React + Vite**.
 
-## Implemented Scope
-- **M1**: Authentication & role-based access control (`customer`, `restaurant`, `rider`, `admin`).
-- **M2**: Order creation with persistent PostgreSQL idempotency (`Idempotency-Key`) and concurrency-safe order state machine (`PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED`, plus `CANCELLED`).
-- **M3**: Rider location ingestion (`POST /api/riders/{id}/location`) using Redis GEO with 60s offline TTL and stale-rider cleanup.
-- **M4**: Asynchronous rider dispatch via PostgreSQL `dispatch_outbox`, worker (`app.workers.dispatch_worker`), 30s offer TTL, sequential fallback, and row-locked offer acceptance.
-- **M5**: Real-time order tracking over SSE (`GET /api/orders/{id}/track`) with Redis Pub/Sub, `Last-Event-ID` replay, heartbeats, and Haversine ETA.
-- **M6**: Signed payment webhook (`POST /api/payments/webhook`) with constant-time HMAC-SHA256 verification, replay protection, and amount validation.
-- **M7**: Grounded AI customer support (`POST /api/support/ask`) using backend tool calling, strict JWT ownership, and delay classification.
-- **Evaluation & Simulator**: `POST /api/eval/actors` (gated by `EVAL_MODE`) and `scripts/simulate_orders.py` (100 riders, 250 orders).
-- **Frontend**: React + Vite multi-role console in `frontend/`.
+## Feature Status
+
+| ID | Feature | Status |
+|----|---------|--------|
+| M1 | Auth & RBAC | PASS |
+| M2 | Order state machine & idempotency | PASS |
+| M3 | Rider location (Redis GEO, 60 s offline) | PASS |
+| M4 | Async dispatch worker (outbox, 30 s offer TTL) | PASS |
+| M5 | SSE tracking & ETA | PASS |
+| M6 | Signed payment webhook (HMAC-SHA256, replay protection) | PASS |
+| M7 | AI customer support (tool-grounded, injection-safe) | PASS |
+| Bonus | Rate limiting (slowapi) | PASS |
+| Bonus | Batching / surge pricing | NOT IMPLEMENTED |
+- **M1**: Authentication & RBAC (`customer`, `restaurant`, `rider`, `admin`).
+- **M2**: Order state machine with idempotency, payment gate, and cancel rules.
+- **M3**: Rider location via Redis GEO, stale-rider cleanup after 60 s.
+- **M4**: Async dispatch via PostgreSQL outbox pattern; 30 s offer TTL; sequential fallback; row-locked accept.
+- **M5**: SSE order tracking with Redis Pub/Sub, `Last-Event-ID` replay, heartbeats, Haversine ETA.
+- **M6**: HMAC-SHA256 signed webhook, timestamp tolerance (300 s), replay protection, amount validation.
+- **M7**: Tool-grounded AI support via `gpt-4o-mini`; five backend tools; prompt-injection safe.
+- **Dispatch retry**: Unlimited retries when no eligible rider exists (capped exponential backoff 5→12 s). Hard-error ceiling (10) applies only to config failures.
+- **Rate limiting**: 200 req/min default, 120/min on `/me`, 20/min on `/login` (slowapi).
+- **Evaluation**: `POST /api/eval/actors` gated by `EVAL_MODE=true`; `scripts/simulate_orders.py`.
 
 ## Test Logins
 
