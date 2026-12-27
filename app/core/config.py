@@ -42,16 +42,23 @@ class Settings(BaseSettings):
     OFFER_TTL_SECONDS: int = 30
     DEFAULT_RIDER_CAPACITY: int = 2
     DISPATCH_POLL_INTERVAL_SECONDS: float = 0.5
+    # Hard-error ceiling (restaurant missing, worker crash).
+    # "no eligible rider" retries are uncapped — the order keeps retrying
+    # until a rider becomes available, the order is cancelled, or it is
+    # assigned.  See dispatch_service._schedule_retry.
     DISPATCH_MAX_ATTEMPTS: int = 10
+    # Retry delay when no rider is available, with exponential backoff
+    # capped at DISPATCH_RETRY_MAX_SECONDS.
     DISPATCH_RETRY_SECONDS: int = 5
+    DISPATCH_RETRY_MAX_SECONDS: int = 12
     DISPATCH_LOCK_SECONDS: int = 30
 
     # M5: Tracking & ETA
     ETA_SPEED_KMH: float = 25.0
     HEARTBEAT_SECONDS: int = 10
 
-    # M6: Payment webhook
-    PAYMENT_WEBHOOK_SECRET: str = "whsec_aiopen_r2_test"
+    # M6: Payment webhook — no default; must be set in .env
+    PAYMENT_WEBHOOK_SECRET: str
     PAYMENT_WEBHOOK_TOLERANCE_SECONDS: int = 300
     ALLOW_DEMO_PAY: bool = False
 
@@ -83,6 +90,12 @@ class Settings(BaseSettings):
     def _validate_jwt_secret(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("JWT_SECRET must not be empty")
+        if len(value) < 32:
+            import warnings
+            warnings.warn(
+                f"JWT_SECRET is only {len(value)} chars — use ≥32 random chars in production",
+                stacklevel=2,
+            )
         return value
 
 

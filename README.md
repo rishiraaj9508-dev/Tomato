@@ -13,6 +13,38 @@ Full-stack food delivery backend and operations console built with **FastAPI**, 
 - **Evaluation & Simulator**: `POST /api/eval/actors` (gated by `EVAL_MODE`) and `scripts/simulate_orders.py` (100 riders, 250 orders).
 - **Frontend**: React + Vite multi-role console in `frontend/`.
 
+## Test Logins
+
+These accounts exist after running `python seed.py` and are safe to use in development and grader runs.
+
+| Role | Email | Password | Notes |
+|---|---|---|---|
+| **admin** | `admin@example.com` | `Mait@2005` | Seeded by `seed.py`. Can cancel any order, access `GET /api/auth/admin/ping`. |
+| **customer** | register via `POST /api/auth/register` | any | Role `"customer"`. Creates orders. |
+| **restaurant** | register via `POST /api/auth/register` | any | Role `"restaurant"`. Accepts/rejects orders. |
+| **rider** | register via `POST /api/auth/register` | any | Role `"rider"`. Posts location, accepts offers. |
+
+Use `POST /api/eval/actors` (requires `EVAL_MODE=true` in `.env`) to provision a full set of test actors with tokens in one call:
+
+```json
+POST /api/eval/actors
+{
+  "riders": 10,
+  "restaurants": 3,
+  "customers": 20,
+  "near": { "lat": 28.6139, "lng": 77.2090 },
+  "rider_capacity": 2
+}
+```
+
+## AI Usage Log
+
+| Feature | Model | Prompt strategy |
+|---|---|---|
+| M7 Customer support | `gpt-4o-mini` (OpenAI-compatible) | System prompt enforces tool-only grounding; five tools: `get_order_status`, `get_rider_location`, `get_order_eta`, `get_order_events`, `classify_delay_reason`. Answers sourced exclusively from tool responses — no free-form fabrication. |
+
+Set `LLM_API_KEY` in `.env` to enable live LLM calls. Without it, support falls back to a template response with `grounded: true` for the structural fields.
+
 ## Setup & Run (Windows PowerShell)
 
 ```powershell

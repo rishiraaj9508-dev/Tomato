@@ -97,10 +97,44 @@ def _pending_offers(db: Session, rider_id: int, *, exclude: uuid.UUID | None = N
 
 
 def _schedule_retry(row: DispatchOutbox, error: str, *, increment: bool) -> None:
+    """Schedule the outbox row for another attempt.
+
+    Rules
+    -----
+    - ``no_eligible_rider``: **never** stop retrying.  Use exponential backoff
+      (5 s × 2^(attempt-1)) capped at ``DISPATCH_RETRY_MAX_SECONDS`` (≤15 s).
+      The order keeps pinging until a rider goes online, it is cancelled, or
+      it is assigned.
+    - ``redis_unavailable``: retry without counting against the ceiling
+      (transient infrastructure fault).
+    - Everything else (``restaurant_location_missing``, ``worker_error``):
+      apply the ``DISPATCH_MAX_ATTEMPTS`` ceiling.  After that the row is
+      marked FAILED so we do not spin forever on a data problem.
+    """
     settings = get_settings()
     row.last_error = error
     row.locked_at = None
     row.locked_by = None
+
+    # Determine backoff delay.
+    # For no_eligible_rider use capped exponential so the worker does not
+    # hammer the DB / Redis; for other errors use the flat retry interval.
+    if error == "no_eligible_rider":
+        # 5, 10, 12, 12, 12 … (capped)
+        exp_delay = settings.DISPATCH_RETRY_SECONDS * (2 ** max(0, row.attempt - 1))
+        delay = min(exp_delay, settings.DISPATCH_RETRY_MAX_SECONDS)
+        row.attempt += 1          # count attempts so the log is useful
+        row.status = OutboxStatus.PENDING.value
+        row.available_at = _now() + timedelta(seconds=delay)
+        return
+
+    if error == "redis_unavailable":
+        # transient — do not burn the ceiling
+        row.status = OutboxStatus.PENDING.value
+        row.available_at = _now() + timedelta(seconds=settings.DISPATCH_RETRY_SECONDS)
+        return
+
+    # Hard errors — apply ceiling
     if increment and row.attempt >= settings.DISPATCH_MAX_ATTEMPTS:
         row.status = OutboxStatus.FAILED.value
         logger.info(
