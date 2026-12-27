@@ -11,8 +11,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
-@limiter.limit("30/minute")
-def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)) -> UserResponse:
+def register(body: RegisterRequest, db: Session = Depends(get_db)) -> UserResponse:
     user = auth_service.register_user(
         db=db,
         email=body.email,
@@ -34,9 +33,7 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)) -
 
 
 @router.get("/me", response_model=UserResponse)
-@limiter.limit("120/minute")
 def me(
-    request: Request,
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> UserResponse:
