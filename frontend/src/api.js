@@ -3,7 +3,9 @@
  * No hardcoded localhost URL. API_BASE is intentionally empty so the proxy
  * handles routing in dev and nginx handles it in production.
  */
-const API_BASE = "";
+const API_BASE = (
+  import.meta.env.VITE_API_URL || ""
+).replace(/\/$/, "");
 
 async function request(path, { method = "GET", token = null, body = null, headers = {} } = {}) {
   const reqHeaders = { ...headers };
