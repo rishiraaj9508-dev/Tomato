@@ -1,9 +1,10 @@
+from contextlib import asynccontextmanager
 import logging
 import threading
-from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.router import api_router
@@ -68,6 +69,11 @@ app.include_router(api_router)
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse(url="/docs")
 
 
 @app.post("/internal/cleanup-test-orders")
